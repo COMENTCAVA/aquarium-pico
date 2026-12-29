@@ -22,6 +22,6 @@ cible.write_text(json.dumps({"version": version, "fichiers": fichiers, "signatur
 
 if "--local" not in sys.argv:
     subprocess.run(["git", "add", "-A"], cwd=ICI, check=True)
-    subprocess.run(["git", "commit", "-m", f"Version {version}"], cwd=ICI, check=True)
+    subprocess.run(["git", "commit", "-m", f"Version {version}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"], cwd=ICI, check=True)
     subprocess.run(["git", "push", "origin", "main"], cwd=ICI, check=True)
 print("Version", version)

@@ -277,7 +277,6 @@ def annoncer():
     afficher()
 
 
-reseau.noter_diagnostic()
 actuel = 0
 if charger("retour.json", False):
     sauver("retour.json", False)

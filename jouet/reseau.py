@@ -1,5 +1,5 @@
 from machine import ADC, Pin, RTC, disable_irq, enable_irq
-from base import bus, charger, sauver, simplifier
+from base import charger, sauver, simplifier
 import machine
 import network
 import ntptime
@@ -50,13 +50,6 @@ def lire_vsys():
     Pin(25, Pin.OUT, value=0)
     enable_irq(irq)
     return volts
-
-
-def noter_diagnostic():
-    journal = charger("diag.json", [])
-    hauts = [n for n in range(4, 23) if Pin(n, Pin.IN, Pin.PULL_DOWN).value()]
-    journal.append({"usb": usb.value(), "vsys": round(lire_vsys(), 2), "i2c": bus.scan(), "hauts": hauts})
-    sauver("diag.json", journal[-6:])
 
 
 MOIS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
