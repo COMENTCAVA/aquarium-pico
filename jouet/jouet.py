@@ -10,7 +10,7 @@ for x, h in ((12, 22), (32, 12), (96, 12), (116, 22)):
     tige(x, 63, h, 4, 0)
 afficher()
 
-from compagnon import compagnon, vieillir
+from compagnon import cadeaux, compagnon, vieillir
 from jeux import JEUX, ecran_jeu
 import maj
 import reseau
@@ -218,6 +218,13 @@ def mots_doux(t, duree, a, b):
         reste -= len(ligne)
 
 
+def courrier(t):
+    texte_centre("Un mot pour toi", 4)
+    pluie_petales(t)
+    enveloppe(t, 19 + abs(int(math.sin(t / 200) * 3)))
+    texte_centre("B : lire", 55)
+
+
 def telephone(t, duree, a, b):
     portail = reseau.portail
     if portail["actif"]:
@@ -261,6 +268,7 @@ ECRANS = (
     (aquarium, True),
     (ensemble, True),
     (compagnon, False),
+    (cadeaux, False),
     (mots_doux, True),
     (ecran_jeu(JEUX[0]), False),
     (ecran_jeu(JEUX[1]), False),
@@ -278,12 +286,15 @@ def annoncer():
     afficher()
 
 
+VEILLE = 180000
+PAGE_MOTS = 4
 actuel = 0
 if charger("retour.json", False):
     sauver("retour.json", False)
     actuel = len(ECRANS) - 1
 debut = a_depuis = tenu_depuis = time.ticks_ms()
-occupe = False
+occupe = endormi = plus_tard = False
+touche = debut
 DEPART = debut
 
 while True:
@@ -292,9 +303,38 @@ while True:
     b = appui(1, bouton_b)
     if a:
         a_depuis = t
+    if a or b or reseau.portail["actif"]:
+        touche = t
+    if endormi:
+        neufs = maj.boite["neufs"]
+        reseau.mettre_a_jour(t)
+        maj.surveiller(time.ticks_diff(t, DEPART), etat["wifi"] == 3, annoncer)
+        vieillir(t)
+        if maj.boite["neufs"] > neufs:
+            touche = t
+        if touche != t:
+            time.sleep_ms(60)
+            continue
+        endormi = plus_tard = False
+        a = b = False
+        tenu_depuis = t
+        ecran.poweron()
+    elif time.ticks_diff(t, touche) > VEILLE:
+        endormi = True
+        ecran.poweroff()
+        continue
     if bouton_a.value() or (occupe == 2 and bouton_b.value()):
         tenu_depuis = t
     tenu = time.ticks_diff(t, tenu_depuis) > 1000
+    if maj.boite["neufs"] and not occupe and not plus_tard and (a or b):
+        plus_tard = a
+        if b:
+            maj.boite["neufs"] = 0
+            sauver("boite.json", maj.boite)
+            actuel = PAGE_MOTS
+            debut = t
+        a = b = False
+        tenu_depuis = t
     if (a and not occupe) or (occupe and tenu):
         reseau.fermer_portail()
         transition()
@@ -308,6 +348,11 @@ while True:
         maj.surveiller(time.ticks_diff(t, DEPART), etat["wifi"] == 3, annoncer)
     vieillir(t)
     ecran.fill(0)
+    if maj.boite["neufs"] and not occupe and not plus_tard:
+        courrier(t)
+        afficher()
+        time.sleep_ms(10)
+        continue
     fonction, avec_barre = ECRANS[actuel]
     occupe = fonction(t, time.ticks_diff(t, debut), a, b)
     if avec_barre and not occupe:

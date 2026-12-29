@@ -1,5 +1,5 @@
 from base import *
-from compagnon import age, famille, rejouir
+from compagnon import age, famille, gagner, rejouir
 
 records = charger("records.json", {})
 plancton = [[random.randint(0, 127), random.randint(18, 60)] for _ in range(8)]
@@ -26,6 +26,7 @@ def perdre(jeu, t):
     if jeu["nouveau"]:
         records[jeu["nom"]] = jeu["score"]
         sauver("records.json", records)
+    jeu["cadeau"] = gagner(jeu["score"] * jeu.get("valeur", 1))
 
 
 def entete(score, t):
@@ -316,7 +317,8 @@ def jouer(jeu, t, a, b):
     else:
         grand_texte("Oh non !", 0)
         texte_centre("Score {}".format(jeu["score"]), 20)
-        texte_centre("Bravo !" if jeu["nouveau"] and (t // 300) % 2 else record, 33)
+        bravo = "Cadeau gagne !" if jeu["cadeau"] else "Bravo !" if jeu["nouveau"] else record
+        texte_centre(bravo if (t // 400) % 2 else record, 33)
         pret = time.ticks_diff(t, jeu["fin"]) > 1000
         invitation = "B : rejouer"
     if pret and t % 1000 < 700:
@@ -332,7 +334,7 @@ JEUX = (
     {"nom": "attrape", "titre": "Coeurs", "aide": "A <  > B", "etat": "titre", "deux": True, "demarrer": attrape_demarrer, "jouer": attrape_jouer},
     {"nom": "plouf", "titre": "Plouf", "aide": "B : nager", "etat": "titre", "demarrer": plouf_demarrer, "jouer": plouf_jouer},
     {"nom": "timing", "titre": "Papillon", "aide": "Vise la fleur", "etat": "titre", "demarrer": timing_demarrer, "jouer": timing_jouer},
-    {"nom": "memo", "titre": "Memo", "aide": "Retiens tout", "etat": "titre", "demarrer": memo_demarrer, "jouer": memo_jouer},
+    {"nom": "memo", "titre": "Memo", "aide": "Retiens tout", "valeur": 3, "etat": "titre", "demarrer": memo_demarrer, "jouer": memo_jouer},
 )
 
 

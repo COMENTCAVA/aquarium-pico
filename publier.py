@@ -20,6 +20,11 @@ texte = "\n".join([str(version)] + [f"{n} {h}" for n, h in fichiers.items()])
 signature = hmac.new(CLE.read_text().encode(), texte.encode(), hashlib.sha256).hexdigest()
 cible.write_text(json.dumps({"version": version, "fichiers": fichiers, "signature": signature}, indent=1))
 
+courrier = ICI / "courrier.json"
+contenu = json.loads(courrier.read_text()) if courrier.exists() else {"mots": []}
+contenu["version"] = version
+courrier.write_text(json.dumps(contenu, indent=1))
+
 if "--local" not in sys.argv:
     subprocess.run(["git", "add", "-A"], cwd=ICI, check=True)
     subprocess.run(["git", "commit", "-m", f"Version {version}\n\nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"], cwd=ICI, check=True)

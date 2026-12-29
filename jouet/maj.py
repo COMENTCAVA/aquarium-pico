@@ -1,5 +1,6 @@
-from binascii import hexlify
+from binascii import hexlify, unhexlify
 from base import charger, sauver
+from reseau import mots
 import gc
 import hashlib
 import json
@@ -11,7 +12,8 @@ import time
 
 SITE = "raw.githubusercontent.com"
 DEPOT = "/COMENTCAVA/aquarium-pico/main/"
-suivi = {"essai": None, "valide": False}
+suivi = {"essai": None, "pause": 0, "recherche": None, "valide": False}
+boite = charger("boite.json", {"dernier": 0, "neufs": 0})
 
 
 def telecharger(chemin, sortie):
@@ -41,11 +43,25 @@ def telecharger(chemin, sortie):
         prise.close()
 
 
-def signer(cle, version, fichiers):
-    texte = "\n".join([str(version)] + ["{} {}".format(n, fichiers[n]) for n in sorted(fichiers)]).encode()
+def sceller(cle, texte):
     cle = cle.encode()
     interieur = hashlib.sha256(bytes(c ^ 0x36 for c in cle) + texte).digest()
     return hexlify(hashlib.sha256(bytes(c ^ 0x5C for c in cle) + interieur).digest()).decode()
+
+
+def signer(cle, version, fichiers):
+    texte = "\n".join([str(version)] + ["{} {}".format(n, fichiers[n]) for n in sorted(fichiers)])
+    return sceller(cle, texte.encode())
+
+
+def dechiffrer(cle, texte):
+    octets = unhexlify(texte)
+    sel, corps = octets[:16], octets[16:]
+    clair = b""
+    for i in range(0, len(corps), 32):
+        masque = hashlib.sha256(b"mots" + cle.encode() + sel + bytes([i // 32])).digest()
+        clair += bytes(a ^ b for a, b in zip(corps[i:i + 32], masque))
+    return clair.decode().rstrip()
 
 
 def chercher(annoncer=None):
@@ -76,6 +92,27 @@ def chercher(annoncer=None):
     machine.reset()
 
 
+def relever_courrier(t, annoncer):
+    cle = charger("/cle.json", "")
+    if not cle:
+        return
+    telecharger(DEPOT + "courrier.json", "/recu.json")
+    recu = charger("/recu.json", {"version": 0, "mots": []})
+    for mot in recu["mots"]:
+        if mot["id"] > boite["dernier"] and sceller(cle, "{} {}".format(mot["id"], mot["texte"]).encode()) == mot["sceau"]:
+            mots.insert(0, dechiffrer(cle, mot["texte"]))
+            del mots[20:]
+            boite["dernier"] = mot["id"]
+            boite["neufs"] += 1
+            sauver("mots.json", mots)
+            sauver("boite.json", boite)
+    etat = charger("/versions.json", {"version": 1})
+    if recu["version"] > etat["version"] and recu["version"] != etat.get("refusee"):
+        if suivi["recherche"] is None or time.ticks_diff(t, suivi["recherche"]) > 1800000:
+            suivi["recherche"] = t
+            chercher(annoncer)
+
+
 def surveiller(t, connecte, annoncer):
     if not suivi["valide"] and t > 15000:
         suivi["valide"] = True
@@ -83,12 +120,12 @@ def surveiller(t, connecte, annoncer):
         if etat.get("ancien"):
             etat.update(ancien=None, essais=0)
             sauver("/versions.json", etat)
-    if connecte and t > 20000 and (suivi["essai"] is None or time.ticks_diff(t, suivi["essai"]) > 10800000):
-        suivi["essai"] = t
+    if connecte and t > 20000 and (suivi["essai"] is None or time.ticks_diff(t, suivi["essai"]) > suivi["pause"]):
+        suivi.update(essai=t, pause=300000)
         try:
-            chercher(annoncer)
+            relever_courrier(t, annoncer)
         except (OSError, ValueError, KeyError, MemoryError):
-            pass
+            suivi["pause"] = 900000
 
 
 def secours():

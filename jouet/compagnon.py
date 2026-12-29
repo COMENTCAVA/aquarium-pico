@@ -24,6 +24,16 @@ ICONES = {
     "dodo": image("..###..", ".##....", "##.....", "##.....", "###...#", ".#####.", "..###.."),
 }
 
+CADEAUX = (
+    ("Rien", 0),
+    ("Noeud", 30),
+    ("Lunettes", 80),
+    ("Echarpe", 150),
+    ("Chapeau", 250),
+    ("Couronne", 400),
+    ("Ailes", 600),
+)
+
 famille = charger("animal.json", {"actif": ""})
 mode = {"soin": False, "choix": 0, "action": "", "debut": 0, "touche": 0, "fete": -9000}
 suivi = {"usure": 0, "sauve": 0, "absence": False}
@@ -109,11 +119,58 @@ def parure(niveau, x, y, rx, ry):
             ecran.blit(FLEURETTE, x + dx - 2, y - ry + dy - 2, 0)
 
 
-def dessiner(espece, niveau, x, sol, t, humeur="calme"):
+def ailes(x, y, t):
+    bat = int(math.sin(t / 200) * 2)
+    for cote in (-1, 1):
+        for i, (dx, r) in enumerate(((9, 6), (15, 5), (20, 3))):
+            ecran.ellipse(x + cote * dx, y - i * 3 - bat * i // 2, r, r - 1, 0, True)
+            ecran.ellipse(x + cote * dx, y - i * 3 - bat * i // 2, r, r - 1, 1)
+
+
+def habiller(tenue, x, y, rx, ry):
+    cou = y + ry + 1
+    haut = y - ry
+    if tenue == 1:
+        ecran.fill_rect(x - 8, cou - 4, 17, 9, 0)
+        for cote in (-1, 1):
+            ecran.poly(x, cou, array("h", [cote, 0, cote * 7, -3, cote * 7, 3]), 1, True)
+        ecran.fill_rect(x - 1, cou - 1, 3, 3, 1)
+    elif tenue == 2:
+        for cote in (-1, 1):
+            ox = x + cote * (rx // 2)
+            ecran.ellipse(ox, y, 5, 4, 0, True)
+            ecran.line(ox - 2, y - 1, ox, y - 3, 1)
+        ecran.hline(x - 3, y - 2, 7, 0)
+        ecran.hline(x - rx + 1, y - 2, 2 * rx - 1, 0)
+    elif tenue == 3:
+        ecran.fill_rect(x - rx + 1, cou - 3, 2 * rx - 1, 7, 0)
+        ecran.fill_rect(x - rx + 2, cou - 2, 2 * rx - 3, 5, 1)
+        ecran.fill_rect(x + 3, cou + 1, 7, 10, 0)
+        ecran.fill_rect(x + 4, cou + 2, 5, 8, 1)
+        for dx in range(-rx + 5, rx - 2, 5):
+            ecran.vline(x + dx, cou - 2, 5, 0)
+        ecran.hline(x + 4, cou + 5, 5, 0)
+        ecran.hline(x + 4, cou + 7, 5, 0)
+    elif tenue == 4:
+        ecran.fill_rect(x - 9, haut - 1, 19, 4, 0)
+        ecran.fill_rect(x - 6, haut - 8, 13, 8, 0)
+        ecran.fill_rect(x - 8, haut, 17, 2, 1)
+        ecran.fill_rect(x - 5, haut - 7, 11, 7, 1)
+        ecran.hline(x - 5, haut - 2, 11, 0)
+    elif tenue == 5:
+        ecran.fill_rect(x - 8, haut - 2, 17, 6, 0)
+        ecran.poly(x, haut, array("h", [-7, 2, -7, -6, -3, -2, 0, -8, 3, -2, 7, -6, 7, 2]), 1, True)
+        for dx in (-4, 0, 4):
+            ecran.pixel(x + dx, haut, 0)
+
+
+def dessiner(espece, niveau, x, sol, t, humeur="calme", tenue=0):
     rx, ry, cx, cy = TAILLES[niveau]
     souffle = int(math.sin(t / 420) * 1.4)
     y = sol - 2 * cy - ry + 6 + souffle
     remue = math.sin(t / (110 if humeur == "content" else 350))
+    if tenue == 6:
+        ailes(x, y + ry + 2, t)
     qx = x + cx - 2
     for i in range(3 + niveau * 2 + 4):
         qy = sol - 3 - i
@@ -150,7 +207,9 @@ def dessiner(espece, niveau, x, sol, t, humeur="calme"):
         if espece == "chien" and humeur == "content":
             ecran.fill_rect(x - 1, y + 7, 3, 3, 0)
             ecran.pixel(x, y + 8, 1)
-    parure(niveau, x, y, rx, ry)
+    if tenue not in (4, 5):
+        parure(niveau, x, y, rx, ry)
+    habiller(tenue, x, y, rx, ry)
     return y
 
 
@@ -228,6 +287,20 @@ def agir(t):
     garder()
 
 
+def ouverts():
+    return sum(famille.get("points", 0) >= prix for _, prix in CADEAUX)
+
+
+def gagner(points):
+    avant = ouverts()
+    famille["points"] = famille.get("points", 0) + points
+    nouveau_cadeau = ouverts() > avant
+    if nouveau_cadeau:
+        famille["tenue"] = ouverts() - 1
+    garder()
+    return nouveau_cadeau
+
+
 def rejouir(points):
     if famille["actif"]:
         changer(famille[famille["actif"]], "joie", min(30, 5 + points))
@@ -270,7 +343,7 @@ def compagnon(t, duree, a, b):
         tige(12, 62, 18, 4, t)
         tige(27, 62, 9, 2, t)
         tige(116, 62, 22, 4, t)
-        y = dessiner(espece, niveau, 64, 61, t, humeur_de(animal))
+        y = dessiner(espece, niveau, 64, 61, t, humeur_de(animal), famille.get("tenue", 0))
         besoin = min(BESOINS, key=lambda c: animal[c])
         if animal[besoin] < 40:
             bulle(97, y - 3, besoin)
@@ -284,7 +357,7 @@ def compagnon(t, duree, a, b):
         texte_centre("Il a grandi !", 4)
         for i in range(6):
             fleur((8, 22, 36, 92, 106, 120)[i], 24 + (i * 17) % 34, 3 + (fete // 250 + i) % 3, t / 500)
-        dessiner(espece, niveau, 64, 62, t, "content")
+        dessiner(espece, niveau, 64, 62, t, "content", famille.get("tenue", 0))
         return True
 
     if a or b:
@@ -311,10 +384,45 @@ def compagnon(t, duree, a, b):
         ecran.fill_rect(40 + i * 8 - (i == mode["choix"]), 12, 1 + 2 * (i == mode["choix"]), 2, 1)
     humeur = {"Manger": "mange", "Dodo": "dodo", "": humeur_de(animal)}.get(action, "content")
     saut = abs(int(math.sin(ecoule / 190) * 5)) if action == "Jouer" else 0
-    y = dessiner(espece, niveau, 40, 61 - saut, t, humeur)
+    y = dessiner(espece, niveau, 40, 61 - saut, t, humeur, famille.get("tenue", 0))
     ecran.hline(0, 63, 80, 1)
     if action:
         scene(action, 40, y, t, ecoule)
         ecran.fill_rect(82, 16, 46, 48, 0)
     jauges(animal)
     return True
+
+
+def paquet(x, y, t):
+    saut = abs(int(math.sin(t / 250) * 3))
+    y -= saut
+    ecran.rect(x - 9, y, 19, 14, 1)
+    ecran.fill_rect(x - 11, y - 4, 23, 5, 1)
+    ecran.fill_rect(x - 1, y - 3, 3, 17, 0)
+    ecran.vline(x, y - 4, 18, 1)
+    ecran.ellipse(x - 4, y - 7, 4, 3, 1)
+    ecran.ellipse(x + 4, y - 7, 4, 3, 1)
+
+
+def cadeaux(t, duree, a, b):
+    espece = famille["actif"] or "chat"
+    niveau = age(famille[espece]) if famille["actif"] else 0
+    libres = ouverts()
+    if b and libres > 1:
+        famille["tenue"] = (famille.get("tenue", 0) + 1) % libres
+        garder()
+    tenue = famille.get("tenue", 0)
+    texte_centre("Mes cadeaux" if t % 5000 < 3000 or libres < 2 else "B : changer", 1)
+    guirlande(t)
+    dessiner(espece, niveau, 32, 62, t, "content", tenue)
+    if tenue:
+        texte_centre(CADEAUX[tenue][0], 18, 95)
+    if libres < len(CADEAUX):
+        paquet(95, 38 if tenue else 33, t)
+        points, avant, prix = famille.get("points", 0), CADEAUX[libres - 1][1], CADEAUX[libres][1]
+        ecran.rect(66, 57, 58, 6, 1)
+        ecran.fill_rect(67, 58, 56 * (points - avant) // (prix - avant), 4, 1)
+    else:
+        texte_centre("Bravo !", 40, 95)
+        coeur(95, 55)
+    return False
