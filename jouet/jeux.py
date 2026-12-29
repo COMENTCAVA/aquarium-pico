@@ -1,4 +1,5 @@
 from base import *
+from compagnon import age, famille, rejouir
 
 records = charger("records.json", {})
 plancton = [[random.randint(0, 127), random.randint(18, 60)] for _ in range(8)]
@@ -201,10 +202,107 @@ def memo_jouer(t, a, b, p):
         ecran.text("AB"[i], x + 12, 52, 1)
 
 
+PETITS = {
+    "chat": image(
+        ".#.............#.", ".###.........###.", ".####.#####.####.", ".###############.",
+        "#################", "####..#####..####", "####..#####..####", "####..#####..####",
+        "########.########", "######.###.######", ".######...######.", "..#############..",
+        "....#########....",
+    ),
+    "chien": image(
+        "....#########....", "..#############..", ".#.###########.#.", "#.#.#########.#.#",
+        "#.#.#..###..#.#.#", "#.#.#..###..#.#.#", "#.#.#..###..#.#.#", "#.#.###...###.#.#",
+        "#.#.####.####.#.#", ".#..##.###.##..#.", "....###...###....", ".....#######.....",
+        "....#########....",
+    ),
+}
+PATTES = (image("...###.....###..."), image(".....###.###....."))
+NUAGE = image("...###.....", "..#####.##.", ".##########", "###########", ".#########.")
+GOUTTE = image(".#.", "###", "###")
+
+
+def attrape_demarrer(p, t):
+    p.update(x=64.0, objets=[], vies=3, attente=20, mouille=-9000, fete=-9000)
+
+
+def tomber(p):
+    hasard = random.random()
+    orage = min(0.45, 0.25 + p["score"] * 0.004)
+    genre = "nuage" if hasard < orage else "fleur" if hasard > 0.93 else "coeur"
+    p["objets"].append([random.randint(8, 119), 17.0, genre])
+    p["attente"] = max(13, 32 - p["score"] // 4)
+
+
+def ramasser(p, genre, t):
+    if genre == "coeur":
+        p["score"] += 1
+    elif genre == "fleur":
+        p["score"] += 5
+        p["fete"] = t
+    elif time.ticks_diff(t, p["mouille"]) > 1300:
+        p["vies"] -= 1
+        p["mouille"] = t
+        if p["vies"] == 0:
+            rejouir(p["score"])
+            perdre(p, t)
+
+
+def attrape_jouer(t, a, b, p):
+    sens = (bouton_b.value() == 0) - (bouton_a.value() == 0)
+    p["x"] = min(119, max(8, p["x"] + sens * 2.4))
+    x = int(p["x"])
+    p["attente"] -= 1
+    if p["attente"] <= 0:
+        tomber(p)
+    vitesse = min(1.9, 0.7 + p["score"] * 0.012)
+    restants = []
+    for o in p["objets"]:
+        o[1] += vitesse
+        if o[1] > 44 and abs(o[0] - x) < (10 if o[2] == "nuage" else 13):
+            ramasser(p, o[2], t)
+        elif o[1] < 60:
+            restants.append(o)
+    p["objets"] = restants
+
+    if time.ticks_diff(t, p["fete"]) < 1800:
+        pluie_petales(t)
+    herbe(t)
+    for ox, oy, genre in p["objets"]:
+        ox, oy = int(ox), int(oy)
+        if genre == "coeur":
+            coeur(ox, oy)
+        elif genre == "fleur":
+            fleur(ox, oy, 4, t / 300)
+        else:
+            ecran.blit(NUAGE, ox - 5, oy - 4, 0)
+            for k in (-3, 0, 3):
+                ecran.vline(ox + k, oy + 2 + (t // 100 + k) % 3, 2, 1)
+
+    espece = famille["actif"] or "chat"
+    niveau = age(famille[espece]) if famille["actif"] else 0
+    trempe = time.ticks_diff(t, p["mouille"]) < 1300
+    pas = (t // 110) % 2 if sens else 0
+    y = 48 - pas
+    if not trempe or (t // 120) % 2:
+        ecran.fill_rect(x - 9, y + 2, 19, 13, 0)
+        ecran.blit(PETITS[espece], x - 8, y, 0)
+        ecran.blit(PATTES[pas], x - 8, 61, 0)
+        ecran.blit(PATTES[pas], x - 8, 62, 0)
+        for dx in ((), (5,), (-5, 0, 5))[niveau]:
+            ecran.blit(FLEURETTE, x + dx - 2, y - (4 if espece == "chat" else 5), 0)
+    if trempe:
+        for k in (-13, 11):
+            ecran.blit(GOUTTE, x + k, 48 + (t // 80) % 8, 0)
+    ecran.fill_rect(0, 0, 128, 16, 0)
+    entete(p["score"], t)
+    for i in range(p["vies"]):
+        ecran.blit(FLEURETTE, 122 - i * 8, 2, 0)
+
+
 def jouer(jeu, t, a, b):
     if jeu["etat"] == "jeu":
         jeu["jouer"](t, a, b, jeu)
-        return True
+        return 2 if jeu.get("deux") else True
     herbe(t)
     for x, h, r in ((8, 26, 4), (20, 12, 2), (108, 12, 2), (120, 30, 4)):
         tige(x, 62, h, r, t)
@@ -226,11 +324,12 @@ def jouer(jeu, t, a, b):
     if pret and b:
         jeu.update(etat="jeu", score=0)
         jeu["demarrer"](jeu, t)
-        return True
+        return 2 if jeu.get("deux") else True
     return False
 
 
 JEUX = (
+    {"nom": "attrape", "titre": "Coeurs", "aide": "A <  > B", "etat": "titre", "deux": True, "demarrer": attrape_demarrer, "jouer": attrape_jouer},
     {"nom": "plouf", "titre": "Plouf", "aide": "B : nager", "etat": "titre", "demarrer": plouf_demarrer, "jouer": plouf_jouer},
     {"nom": "timing", "titre": "Papillon", "aide": "Vise la fleur", "etat": "titre", "demarrer": timing_demarrer, "jouer": timing_jouer},
     {"nom": "memo", "titre": "Memo", "aide": "Retiens tout", "etat": "titre", "demarrer": memo_demarrer, "jouer": memo_jouer},

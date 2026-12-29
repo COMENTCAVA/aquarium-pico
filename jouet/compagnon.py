@@ -228,6 +228,12 @@ def agir(t):
     garder()
 
 
+def rejouir(points):
+    if famille["actif"]:
+        changer(famille[famille["actif"]], "joie", min(30, 5 + points))
+        garder()
+
+
 def adoption(t, a, b):
     if not mode["soin"]:
         texte_centre("Adopte ton ami" if t % 5000 < 3000 else "B : choisir", 4)

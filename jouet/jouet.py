@@ -265,6 +265,7 @@ ECRANS = (
     (ecran_jeu(JEUX[0]), False),
     (ecran_jeu(JEUX[1]), False),
     (ecran_jeu(JEUX[2]), False),
+    (ecran_jeu(JEUX[3]), False),
     (telephone, True),
 )
 
@@ -281,7 +282,7 @@ actuel = 0
 if charger("retour.json", False):
     sauver("retour.json", False)
     actuel = len(ECRANS) - 1
-debut = a_depuis = time.ticks_ms()
+debut = a_depuis = tenu_depuis = time.ticks_ms()
 occupe = False
 DEPART = debut
 
@@ -291,13 +292,15 @@ while True:
     b = appui(1, bouton_b)
     if a:
         a_depuis = t
-    tenu = bouton_a.value() == 0 and time.ticks_diff(t, a_depuis) > 1000
+    if bouton_a.value() or (occupe == 2 and bouton_b.value()):
+        tenu_depuis = t
+    tenu = time.ticks_diff(t, tenu_depuis) > 1000
     if (a and not occupe) or (occupe and tenu):
         reseau.fermer_portail()
         transition()
         if not occupe:
             actuel = (actuel + 1) % len(ECRANS)
-        t = debut = a_depuis = time.ticks_ms()
+        t = debut = a_depuis = tenu_depuis = time.ticks_ms()
         a = b = False
     libre = not occupe and time.ticks_diff(t, a_depuis) > 1500
     reseau.mettre_a_jour(t, libre)
